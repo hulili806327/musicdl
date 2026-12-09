@@ -20,7 +20,7 @@ for pkg in [
         hiddenimports += collect_submodules(pkg)
     except Exception:
         pass
-hiddenimports += ['PyQt5.QtPrintSupport', 'PyQt5.sip']
+hiddenimports += ['PyQt5.QtPrintSupport', 'PyQt5.QtMultimedia', 'PyQt5.sip']
 
 datas = collect_data_files('musicdl') + collect_data_files('fake_useragent')
 
@@ -28,7 +28,7 @@ excludes = [
     'tkinter', 'matplotlib', 'numpy', 'scipy', 'pandas', 'IPython',
     'pytest', 'PIL', 'nodejs_wheel', 'nodejs_wheel_binaries',
     'PyQt5.QtWebEngineWidgets', 'PyQt5.QtQml', 'PyQt5.QtQuick',
-    'PyQt5.QtBluetooth', 'PyQt5.QtMultimedia', 'PyQt5.QtDesigner',
+    'PyQt5.QtBluetooth', 'PyQt5.QtDesigner',
     'PyQt5.QtNetworkAuth', 'PyQt5.QtNfc', 'PyQt5.QtPositioning',
     'PyQt5.QtSensors', 'PyQt5.QtSerialPort', 'PyQt5.QtTest',
 ]
