@@ -9,9 +9,37 @@ Notes:
 import os
 import sys
 import socket
+import tempfile
 import importlib.util
 
 PORT = int(os.environ.get('PORT', '5555'))
+
+
+def runtime_dir():
+    '''musicdl 内部工作目录（搜索中间产物），必须是绝对可写路径。
+
+    库默认用相对路径 'musicdl_outputs'，一旦宿主目录只读就会抛 WinError 5。
+    '''
+    if getattr(sys, 'frozen', False):
+        roots = [os.environ.get('LOCALAPPDATA'), tempfile.gettempdir(), os.path.expanduser('~')]
+    else:
+        roots = [os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                 tempfile.gettempdir()]
+    for root in roots:
+        if not root:
+            continue
+        path = os.path.normpath(os.path.join(
+            root, 'MusicDL Server' if getattr(sys, 'frozen', False) else '.runtime', 'runtime'))
+        try:
+            os.makedirs(path, exist_ok=True)
+            probe = os.path.join(path, '.write_probe')
+            with open(probe, 'w', encoding='utf-8') as fp:
+                fp.write('ok')
+            os.remove(probe)
+            return path
+        except Exception:
+            continue
+    return tempfile.gettempdir()
 
 
 def base_dir():
@@ -74,6 +102,13 @@ def banner():
 
 
 def main():
+    # 切到可写目录并把工作目录传给播放器，避免只读宿主目录下建 musicdl_outputs 失败
+    work = runtime_dir()
+    os.environ['MUSICDL_WORK_DIR'] = work
+    try:
+        os.chdir(work)
+    except Exception:
+        pass
     app = load_webplayer()
     banner()
     try:

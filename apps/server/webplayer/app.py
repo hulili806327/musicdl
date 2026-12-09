@@ -18,6 +18,7 @@ import time
 import uuid
 import json
 import queue
+import inspect
 import threading
 import requests
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context
@@ -60,7 +61,10 @@ class ClientManager:
         self._mc = None
 
     def _build(self):
-        cfg = {s: {'search_size_per_source': SEARCH_SIZE_PER_SOURCE, 'disable_print': True}
+        # work_dir 用绝对路径：宿主目录可能只读（打包成安装版时），相对路径会 WinError 5
+        work_dir = os.environ.get('MUSICDL_WORK_DIR') or os.path.join(HERE, 'musicdl_outputs')
+        cfg = {s: {'search_size_per_source': SEARCH_SIZE_PER_SOURCE, 'disable_print': True,
+                   'work_dir': work_dir}
                for s in SUPPORTED_SOURCES}
         return musicdl.MusicClient(music_sources=list(SUPPORTED_SOURCES.keys()),
                                    init_music_clients_cfg=cfg)
@@ -161,11 +165,18 @@ def search_stream(keyword, sources):
                 emit('source_error', {'source': source, 'message': str(err)})
                 return
             buckets = [[] for _ in search_urls]
+            errors = []
             threads = []
+
+            def worker(idx, u):
+                err = _safe_search(client, keyword, u, buckets[idx], progress)
+                if err:
+                    errors.append(err)
+
             for i, url in enumerate(search_urls):
                 t = threading.Thread(
-                    target=_safe_search,
-                    args=(client, keyword, url, buckets[i], progress),
+                    target=worker,
+                    args=(i, url),
                     daemon=True,
                 )
                 t.start()
@@ -184,7 +195,10 @@ def search_stream(keyword, sources):
             # final flush of anything that landed at the very end
             count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
             timed_out = any(t.is_alive() for t in threads)
-            emit('source_done', {'source': source, 'count': count, 'timed_out': timed_out})
+            done_payload = {'source': source, 'count': count, 'timed_out': timed_out}
+            if errors and count == 0:
+                done_payload['message'] = '; '.join(errors[:2])
+            emit('source_done', done_payload)
         except Exception as err:
             emit('source_error', {'source': source, 'message': str(err)})
         finally:
@@ -216,11 +230,26 @@ def search_stream(keyword, sources):
 
 
 def _safe_search(client, keyword, url, bucket, progress):
+    '''Call musicdl's private `_search`, adapting to each source's signature.
+
+    各源的 `_search` 签名并不统一（比如 migu 没有 progress_id 参数），
+    以前固定传 progress_id 会抛 TypeError 并被吞掉，导致搜索结果永远为空。
+    '''
     try:
-        client._search(keyword=keyword, search_url=url, request_overrides={},
-                        song_infos=bucket, progress=progress, progress_id=0)
-    except Exception:
-        pass
+        kwargs = {'keyword': keyword, 'search_url': url,
+                  'request_overrides': {}, 'song_infos': bucket}
+        try:
+            params = inspect.signature(client._search).parameters
+        except (TypeError, ValueError):
+            params = None
+        if params is None or 'progress' in params:
+            kwargs['progress'] = progress
+        if params is not None and 'progress_id' in params:
+            kwargs['progress_id'] = 0
+        client._search(**kwargs)
+        return None
+    except Exception as err:
+        return '%s: %s' % (type(err).__name__, err)
 
 
 def _drain(buckets, cursors, source, seen, lock, emit):

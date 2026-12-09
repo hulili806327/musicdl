@@ -8,7 +8,9 @@ Notes:
 
 import os
 import sys
+import json
 import time
+import tempfile
 import requests
 import traceback
 from PyQt5 import QtCore
@@ -25,7 +27,8 @@ from musicdl.modules.utils.misc import IOUtils, sanitize_filepath
 
 
 APP_NAME = 'MusicDL 桌面版'
-APP_VERSION = getattr(musicdl, '__version__', 'dev')
+APP_VERSION = '2.14.3'
+LIB_VERSION = getattr(musicdl, '__version__', 'dev')
 
 SOURCES = [
     ('QQMusicClient', 'QQ音乐'),
@@ -54,18 +57,57 @@ def default_music_dir():
     return os.path.normpath(os.path.join(os.path.expanduser('~'), 'musicdl'))
 
 
+_RUNTIME_DIR = None
+
+
+def runtime_dir():
+    '''musicdl 内部工作目录（搜索中间产物）。
+
+    库默认用 relativel 的 'musicdl_outputs'，安装版的工作目录在
+    %LOCALAPPDATA%\\Programs\\MusicDL 下不可写，会抛 WinError 5。
+    这里固定给一个绝对可写路径，并作为进程 cwd 兜底所有相对路径写入。
+    '''
+    global _RUNTIME_DIR
+    if _RUNTIME_DIR:
+        return _RUNTIME_DIR
+    if getattr(sys, 'frozen', False):
+        roots = [os.environ.get('LOCALAPPDATA'), tempfile.gettempdir(), os.path.expanduser('~')]
+    else:
+        roots = [os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                 tempfile.gettempdir()]
+    for root in roots:
+        if not root:
+            continue
+        path = os.path.normpath(os.path.join(root, 'MusicDL' if getattr(sys, 'frozen', False) else '.runtime', 'runtime'))
+        try:
+            os.makedirs(path, exist_ok=True)
+            probe = os.path.join(path, '.write_probe')
+            with open(probe, 'w', encoding='utf-8') as fp:
+                fp.write('ok')
+            os.remove(probe)
+            _RUNTIME_DIR = path
+            return path
+        except Exception:
+            continue
+    _RUNTIME_DIR = tempfile.gettempdir()
+    return _RUNTIME_DIR
+
+
 class SearchWorker(QThread):
     finished_ok = pyqtSignal(dict)
     failed = pyqtSignal(str)
 
-    def __init__(self, sources, keyword, parent=None):
+    def __init__(self, sources, keyword, work_dir=None, parent=None):
         super().__init__(parent)
         self.sources = sources
         self.keyword = keyword
+        self.work_dir = work_dir or runtime_dir()
 
     def run(self):
         try:
-            client = musicdl.MusicClient(music_sources=self.sources)
+            # work_dir 必须显式给绝对路径，否则库会往进程 cwd 里写，安装版下没有权限
+            cfg = {source: {'work_dir': self.work_dir} for source in self.sources}
+            client = musicdl.MusicClient(music_sources=self.sources, init_music_clients_cfg=cfg)
             results = client.search(keyword=self.keyword)
             self.finished_ok.emit(results)
         except Exception:
@@ -321,7 +363,53 @@ class MusicDLWindow(QWidget):
         QMessageBox.critical(self, '下载出错', err[-1200:])
 
 
+def install_excepthook():
+    '''未捕获异常落日志 + 弹窗，避免“点了没反应”'''
+    def hook(exc_type, exc_value, exc_tb):
+        text = ''.join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        log_path = os.path.join(runtime_dir(), 'crash.log')
+        try:
+            with open(log_path, 'a', encoding='utf-8') as fp:
+                fp.write('[%s]\n%s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), text))
+        except Exception:
+            pass
+        try:
+            QMessageBox.critical(None, '程序出错', '%s\n\n日志：%s' % (text[-1200:], log_path))
+        except Exception:
+            pass
+    sys.excepthook = hook
+
+
+def run_selftest():
+    '''无界面自检：跑一次真实搜索，把结果写到文件里，用于验证打包产物'''
+    report = {'cwd': os.getcwd(), 'runtime_dir': runtime_dir(), 'frozen': bool(getattr(sys, 'frozen', False))}
+    try:
+        cfg = {'MiguMusicClient': {'work_dir': runtime_dir()}}
+        client = musicdl.MusicClient(music_sources=['MiguMusicClient'], init_music_clients_cfg=cfg)
+        results = client.search(keyword='晴天')
+        tracks = [t for tracks in (results or {}).values() for t in (tracks or [])]
+        report['ok'] = True
+        report['count'] = len(tracks)
+        report['sample'] = [{'song_name': t.get('song_name'), 'singers': t.get('singers'),
+                             'download_url': str(t.get('download_url'))[:80]} for t in tracks[:3]]
+    except Exception:
+        report['ok'] = False
+        report['error'] = traceback.format_exc()
+    out = os.path.join(runtime_dir(), 'selftest.json')
+    with open(out, 'w', encoding='utf-8') as fp:
+        json.dump(report, fp, ensure_ascii=False, indent=2)
+    return 0 if report.get('ok') else 1
+
+
 def main():
+    # 先切到可写目录：库里有相对路径写入，安装版的 exe 目录是只读的
+    try:
+        os.chdir(runtime_dir())
+    except Exception:
+        pass
+    if '--selftest' in sys.argv:
+        sys.exit(run_selftest())
+    install_excepthook()
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication(sys.argv)

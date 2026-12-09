@@ -3,7 +3,7 @@
 
 #define AppName "MusicDL"
 #define AppNameCN "MusicDL 桌面版"
-#define AppVersion "2.14.2"
+#define AppVersion "2.14.3"
 #define AppPublisher "hulili806327"
 #define AppURL "https://github.com/hulili806327/musicdl"
 #define SourceDir "..\..\dist\MusicDL"

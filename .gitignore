@@ -114,3 +114,6 @@ venv.bak/
 /apps/android/local.properties
 # 打包脚本要入库，覆盖上面的 *.spec 规则
 !/apps/**/*.spec
+
+# 运行时目录（自检/搜索中间产物）
+.runtime/
