@@ -102,3 +102,15 @@ venv.bak/
 
 # mypy
 .mypy_cache/
+
+# ==== 本次新增：桌面/安卓打包相关 ====
+/android-build/
+/release/
+/musicdl_outputs/
+/keystore/
+/.workbuddy/
+/apps/android/app/build/
+/apps/android/.gradle/
+/apps/android/local.properties
+# 打包脚本要入库，覆盖上面的 *.spec 规则
+!/apps/**/*.spec

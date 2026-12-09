@@ -1,0 +1,18 @@
+MusicDL 桌面版 / 安卓版
+======================
+
+本软件基于 CharlesPikachu 的开源项目 musicdl 二次开发。
+
+  上游项目: https://github.com/CharlesPikachu/musicdl
+  本仓库:   https://github.com/hulili806327/musicdl
+  原作者:    Zhenchao Jin（微信公众号：Charles的皮卡丘）
+  许可证:    PolyForm Noncommercial License 1.0.0
+
+根据上游许可证要求，随包附带完整许可证文本（LICENSE.txt），
+任何获得本软件副本的人同时获得该许可证条款。
+
+使用范围仅限个人学习、研究与自用，禁止商业用途。
+
+本软件不托管、不存储、不镜像任何音源内容，仅访问各平台公开接口。
+请遵守各音乐平台的用户协议与版权规定；如需商业或订阅内容，
+请通过官方渠道获取授权。

@@ -1,0 +1,40 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.musicdl.app'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId 'com.musicdl.app'
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('MUSICDL_KEYSTORE') ?: '../../../keystore/musicdl.jks')
+            storePassword System.getenv('MUSICDL_STOREPASS') ?: 'musicdl2026'
+            keyAlias System.getenv('MUSICDL_KEYALIAS') ?: 'musicdl'
+            keyPassword System.getenv('MUSICDL_KEYPASS') ?: 'musicdl2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
